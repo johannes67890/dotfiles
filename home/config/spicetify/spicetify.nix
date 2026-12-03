@@ -1,4 +1,5 @@
-# Spotify themed with Spicetify: the "text" theme in black & white, after
+# Spotify themed with Spicetify: the "text" theme in black & white with Spotify
+# green for active state, after
 # https://github.com/43PR/dotfiles (.config/spicetify). Installs Spotify itself,
 # so don't add pkgs.spotify anywhere else.
 { pkgs, inputs, ... }:
@@ -14,6 +15,8 @@ in
       additionalCss = ''
         :root {
           --font-family: "FiraCode Nerd Font", monospace;
+          --font-size: 15px;
+          --line-height: 1.4;
           --font-size-lyrics: 24px;
           --display-header-image: block;
           --display-tracklist-image: block;
@@ -73,7 +76,19 @@ in
         }
         .player-controls__buttons,
         .main-nowPlayingBar-extraControls {
-          opacity: 0.7;
+          opacity: 1;
+        }
+        /* enabled toggles (shuffle, repeat, lyrics, queue, connect...) in Spotify green */
+        .player-controls__buttons button:is([aria-checked="true"], [aria-checked="mixed"]),
+        .player-controls__buttons button:is([aria-checked="true"], [aria-checked="mixed"]) > span,
+        .main-nowPlayingBar-extraControls button[data-active="true"] {
+          color: var(--spice-button-active) !important;
+        }
+        /* elapsed / total time: upstream blends it over the bar, which is unreadable */
+        .playback-bar__progress-time-elapsed,
+        .main-playbackBarRemainingTime-container {
+          mix-blend-mode: normal;
+          color: var(--spice-subtext);
         }
         /* bigger shuffle / prev / play / next / repeat glyphs (the theme draws them as text) */
         .player-controls__buttons :is(
@@ -91,17 +106,17 @@ in
     # "Monochrome" from their color.ini
     customColorScheme = {
       accent = "FFFFFF";
-      accent-active = "555555";
+      accent-active = "1ED760"; # Spotify green: playing track, progress, saved, toggles on
       accent-inactive = "121212";
       banner = "FFFFFF";
       border-active = "333333";
       border-inactive = "2a2a2a";
-      header = "535353";
+      header = "808080";
       highlight = "999999";
       main = "171717"; # Ghostty background (Night Lion V2)
       notification = "FFFFFF";
       notification-error = "e22134";
-      subtext = "FFFFFF";
+      subtext = "B3B3B3"; # dimmer secondary text (artists, album meta) for hierarchy
       text = "FFFFFF";
     };
   };
