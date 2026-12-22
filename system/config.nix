@@ -72,7 +72,9 @@
   users.users.jgjo = {
     isNormalUser = true;
     shell = pkgs.zsh;
-    extraGroups = [ "wheel" "docker" ]; # docker: the quickshell menu lists/starts containers (root-equivalent access)
+    # docker: the quickshell menu lists/starts containers (root-equivalent access)
+    # networkmanager: NixOS polkit rule lets this group change NM connections, so Proton VPN reconnects without a password prompt
+    extraGroups = [ "wheel" "docker" "networkmanager" ];
   };
 
   home-manager.extraSpecialArgs = { inherit inputs; inherit (config.networking) hostName; };
