@@ -1,9 +1,19 @@
 import QtQuick
+import qs
 
-Row {
+// A switch: accent track when on.
+Clickable {
+    id: sw
     property bool on
     signal toggled(bool value)
-    spacing: 10
-    Pill { width: 80; label: "ON"; active: parent.on; onClicked: parent.toggled(true) }
-    Pill { width: 80; label: "OFF"; active: !parent.on; onClicked: parent.toggled(false) }
+    width: 46; height: 26; radius: 13
+    color: on ? Style.accent : hovered || activeFocus ? Style.surfaceHi : Style.surface
+    onClicked: toggled(!on)
+    Rectangle {
+        width: 20; height: 20; radius: 10
+        anchors.verticalCenter: parent.verticalCenter
+        x: sw.on ? parent.width - width - 3 : 3
+        color: sw.on ? Style.bg : Style.dim
+        Behavior on x { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+    }
 }

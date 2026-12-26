@@ -1,5 +1,5 @@
 // Quick settings menu in the style of 43PR's Quickshell settings window, for KDE.
-// Toggle: qs -c menu ipc call menu toggle (bound to Alt+F in kde/plasma.nix).
+// Toggle: qs -c menu ipc call menu toggle (bound to Alt+F in kde/plasma.nix). Package search: ... ipc call menu nix <text>.
 // Keys while open: Alt+1..9/0 pages, Ctrl+(Shift+)Tab cycle pages, Tab / j k move focus,
 // h l previous / next page, Enter / Space activate, Esc close.
 // Data sources live in services/; most poll only while the menu is open, SysMon samples slowly in the background.
@@ -14,17 +14,21 @@ import qs.services // also makes the module visible to the pages, which are load
 ShellRoot {
     // Create SysMon at startup so the graphs collect history while the menu is closed.
     readonly property int sysmon: SysMon.capacity
-    // Load saved settings before anything (e.g. a Claude question over IPC) reads them.
+    // Load saved settings (the VPN's last real IP) before anything reads them.
     readonly property string settings: Settings.dir
 
     IpcHandler {
         target: "menu"
         function toggle(): void { Menu.toggle() }
         // page or page/tab, e.g. open system/processes
-        function open(page: string): void { Menu.page = page.split("/")[0]; Menu.tab = page.split("/")[1] ?? ""; Menu.showing = true }
+        // Unknown ids are ignored: the id becomes the page file's name.
+        function open(page: string): void {
+            const [id, tab] = page.split("/")
+            if (!Menu.known(id)) return
+            Menu.page = id; Menu.tab = tab ?? ""; Menu.showing = true
+        }
         function search(text: string): void { Menu.page = "home"; Menu.search = text; Menu.showing = true }
-        function stop(): void { Claude.stop() }
-        function ask(question: string): void { Menu.page = "claude"; Menu.showing = true; Claude.ask(question) }
+        function nix(text: string): void { Menu.page = "nix"; Menu.nixQuery = text; Menu.showing = true }
     }
 
     PanelWindow {
@@ -54,11 +58,8 @@ ShellRoot {
                 id: scope
                 anchors.fill: parent
                 focus: true
-                // On the Claude page Esc stops a running answer first.
-                Keys.onEscapePressed: {
-                    if (Menu.page === "claude" && Claude.busy) Claude.stop()
-                    else if (!page.item?.back?.()) Menu.showing = false // a page's back() returns true when it handled Esc
-                }
+                // A page's back() returns true when it handled Esc (closed a detail view).
+                Keys.onEscapePressed: if (!page.item?.back?.()) Menu.showing = false
                 // Only keys nothing else took arrive here, so typing in a text field is unaffected.
                 Keys.onPressed: event => {
                     if (Menu.navKey(event)) { event.accepted = true; return }
@@ -87,10 +88,14 @@ ShellRoot {
                         model: Menu.pages
                         IconButton {
                             required property var modelData
+                            required property int index
                             code: modelData.code
                             focusable: false
+                            tipBeside: true
+                            tip: modelData.label + (index < 10 ? "  ·  Alt+" + (index + 1) % 10 : "")
                             active: Menu.page === modelData.id
                             onClicked: Menu.page = modelData.id
+                            Rectangle { visible: parent.active; x: -14; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 20; radius: 2; color: Style.accent }
                         }
                     }
                 }
@@ -100,6 +105,8 @@ ShellRoot {
                     x: 14; y: parent.height - height - 14
                     code: 0xF0425
                     focusable: false
+                    tipBeside: true
+                    tip: "Session"
                     active: Menu.page === "session"
                     onClicked: Menu.page = "session"
                 }
@@ -113,6 +120,9 @@ ShellRoot {
                     focus: true
                     active: Menu.showing
                     source: "pages/" + Menu.page.charAt(0).toUpperCase() + Menu.page.slice(1) + ".qml"
+                    // A short cross-fade answers the page switch; nothing else moves on its own.
+                    onLoaded: { fade.restart(); Menu.tab = "" } // a tab the page didn't have doesn't wait for a later visit
+                    NumberAnimation { id: fade; target: page; property: "opacity"; from: 0; to: 1; duration: 120 }
                 }
             }
         }

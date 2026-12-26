@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Services.Mpris
+import Quickshell.Widgets
 import qs
 import qs.components
 import qs.services
@@ -9,59 +10,78 @@ Item {
     id: page
     readonly property var p: Media.player
 
-    Title { text: "MEDIA" + (page.p ? " · " + page.p.identity.toUpperCase() : "") }
-    Label { anchors.centerIn: parent; visible: !page.p; text: "NOTHING IS PLAYING" }
+    Title { text: "Media" }
+    // player picker, only when there is a choice
+    Row {
+        visible: Mpris.players.values.length > 1
+        anchors.right: parent.right
+        spacing: 6
+        Repeater {
+            model: Mpris.players.values
+            Pill {
+                required property var modelData
+                label: modelData.identity
+                active: modelData === page.p
+                tip: "Control " + modelData.identity
+                onClicked: Media.chosen = modelData
+            }
+        }
+    }
+    Label { anchors.centerIn: parent; visible: !page.p; text: "Nothing is playing" }
 
     Column {
         visible: !!page.p
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: 20 // clear of the header
         width: 460
         spacing: 12
 
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: 230; height: 230; radius: 10
-            color: Style.raised
-            border.color: Style.line
-            clip: true
-            Image { anchors.fill: parent; anchors.margins: 1; source: page.p?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop }
-        }
-        Value {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: page.p?.trackTitle || "—"
-            font.pixelSize: 18
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-        }
-        Label {
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: [page.p?.trackArtist, page.p?.trackAlbum].filter(s => s).join(" · ").toUpperCase()
+        Clickable {
+            width: parent.width; height: info.implicitHeight + 20; radius: 12
+            focusable: page.p?.canRaise ?? false
+            tip: page.p?.canRaise ? "Show player window" : ""
+            onClicked: if (page.p.canRaise) page.p.raise()
+            Column {
+                id: info
+                y: 10; width: parent.width
+                spacing: 8
+                ClippingRectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 220; height: 220; radius: 10
+                    color: Style.surface
+                    Image { anchors.fill: parent; source: page.p?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(440, 440) }
+                }
+                Value {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: page.p?.trackTitle || "—"
+                    font.pixelSize: 18
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                }
+                Label {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: [page.p?.trackArtist, page.p?.trackAlbum].filter(s => s).join(" · ")
+                }
+            }
         }
 
-        // seek bar, like the Spotify theme's: dark track, light fill, time in the middle
-        Rectangle {
-            id: seek
+        Column {
             visible: page.p?.lengthSupported ?? false
-            width: parent.width; height: 18; radius: 4
-            color: Style.raised
-            readonly property real ratio: page.p && page.p.length > 0 ? Math.min(1, page.p.position / page.p.length) : 0
-            Rectangle { width: parent.width * seek.ratio; height: parent.height; radius: 4; color: Style.line }
-            Rectangle { x: Math.max(0, parent.width * seek.ratio - 2); width: 3; height: parent.height; color: Style.fg }
-            Text {
-                anchors.centerIn: parent
-                text: Media.time(page.p?.position ?? 0) + " / " + Media.time(page.p?.length ?? 0)
-                color: Style.dim
-                font.family: Style.font
-                font.pixelSize: 11
+            width: parent.width
+            spacing: 2
+            Slider {
+                visible: page.p?.canSeek ?? false
+                width: parent.width
+                value: page.p && page.p.length > 0 ? Math.min(1, page.p.position / page.p.length) : 0
+                onMoved: v => page.p.position = v * page.p.length
             }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                function set(mx) { if (page.p?.canSeek) page.p.position = Math.max(0, Math.min(1, mx / width)) * page.p.length }
-                onPressed: mouse => set(mouse.x)
-                onPositionChanged: mouse => set(mouse.x)
+            Item {
+                width: parent.width; height: 16
+                Label { text: Media.time(page.p?.position ?? 0) }
+                Label { anchors.right: parent.right; text: Media.time(page.p?.length ?? 0) }
             }
         }
 
@@ -70,20 +90,40 @@ Item {
             spacing: 14
             GlyphButton {
                 glyph: "⇄"
+                tip: "Shuffle"
                 visible: page.p?.shuffleSupported ?? false
                 active: page.p?.shuffle ?? false
                 onClicked: page.p.shuffle = !page.p.shuffle
             }
-            GlyphButton { glyph: "◁"; enabled: page.p?.canGoPrevious ?? false; onClicked: page.p.previous() }
-            GlyphButton { glyph: page.p?.isPlaying ? "❚❚" : "▶"; size: 28; onClicked: page.p.togglePlaying() }
-            GlyphButton { glyph: "▷"; enabled: page.p?.canGoNext ?? false; onClicked: page.p.next() }
+            GlyphButton { glyph: "◁"; tip: "Previous"; enabled: page.p?.canGoPrevious ?? false; onClicked: page.p.previous() }
+            GlyphButton {
+                glyph: page.p?.isPlaying ? "❚❚" : "▶"; size: 28
+                tip: page.p?.isPlaying ? "Pause" : "Play"
+                enabled: page.p?.canTogglePlaying ?? false
+                onClicked: page.p.togglePlaying()
+            }
+            GlyphButton { glyph: "▷"; tip: "Next"; enabled: page.p?.canGoNext ?? false; onClicked: page.p.next() }
             GlyphButton {
                 // off -> playlist -> track
                 glyph: page.p?.loopState === MprisLoopState.Track ? "↻1" : "↻"
+                tip: page.p?.loopState === MprisLoopState.Track ? "Repeat track" : page.p?.loopState === MprisLoopState.Playlist ? "Repeat playlist" : "Repeat off"
                 visible: page.p?.loopSupported ?? false
                 active: (page.p?.loopState ?? MprisLoopState.None) !== MprisLoopState.None
                 onClicked: page.p.loopState = page.p.loopState === MprisLoopState.None ? MprisLoopState.Playlist
                     : page.p.loopState === MprisLoopState.Playlist ? MprisLoopState.Track : MprisLoopState.None
+            }
+        }
+
+        Row {
+            visible: page.p?.volumeSupported ?? false
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 10
+            Icon { anchors.verticalCenter: parent.verticalCenter; code: 0xF057E; color: Style.dim }
+            Slider {
+                width: 220
+                anchors.verticalCenter: parent.verticalCenter
+                value: page.p?.volume ?? 0
+                onMoved: v => page.p.volume = v
             }
         }
     }

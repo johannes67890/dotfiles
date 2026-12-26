@@ -31,19 +31,36 @@ Singleton {
         onExited: root.refresh(true)
     }
 
-    // One message as plain text (HTML converted, so nothing in it is ever loaded).
+    // One message as plain text (HTML converted, so nothing in it is ever loaded). One read at a time; a mail
+    // picked while another is loading is read next, and only the wanted mail's result is shown.
+    property var want: null
+    // The next read starts only once this one has both exited and delivered its output (either can come first).
     Process {
         id: bodyReader
+        property string forId: ""
+        property bool delivered: true
+        onExited: root.next()
         stdout: StdioCollector {
-            onStreamFinished: { try { root.detail = Object.assign({ id: root.readingId }, JSON.parse(text)) } catch (e) { root.detail = { id: root.readingId, error: "Could not read this mail." } } }
+            onStreamFinished: {
+                bodyReader.delivered = true
+                const id = bodyReader.forId
+                if (root.want?.id === id && root.detail) // still the wanted mail, and the reader is open
+                    try { root.detail = Object.assign({ id: id }, JSON.parse(text)) } catch (e) { root.detail = { id: id, error: "Could not read this mail." } }
+                root.next()
+            }
         }
     }
-    property string readingId: ""
-    function read(m) {
-        readingId = m.id
-        detail = { loading: true, id: m.id, subject: m.subject, from: m.from }
-        bodyReader.command = ["quickshell-mail", "--body", m.account, m.id]
+    function next() { if (!bodyReader.running && bodyReader.delivered && want && want.id !== bodyReader.forId) readWanted() }
+    function readWanted() {
+        bodyReader.delivered = false
+        bodyReader.forId = want.id
+        bodyReader.command = ["quickshell-mail", "--body", want.account, want.id]
         bodyReader.running = true
+    }
+    function read(m) {
+        want = m
+        detail = { loading: true, id: m.id, subject: m.subject, from: m.from }
+        if (!bodyReader.running && bodyReader.delivered) readWanted()
     }
     function sync() { if (!syncer.running) syncer.running = true }
 

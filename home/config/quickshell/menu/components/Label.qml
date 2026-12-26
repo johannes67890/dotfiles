@@ -1,12 +1,12 @@
 import QtQuick
 import qs
 
-// Plain text only: these show mail subjects and Wi-Fi/Bluetooth names, and rich text would load images.
+// Secondary text. Plain text only: these show mail subjects and Wi-Fi/Bluetooth names, and rich text would load images.
 Text {
     textFormat: Text.PlainText
     color: Style.dim
     font.family: Style.font
-    font.pixelSize: 11
-    font.letterSpacing: 2
+    font.pixelSize: Style.small
+    font.weight: Font.Medium
     elide: Text.ElideRight
 }

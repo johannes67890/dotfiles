@@ -16,8 +16,8 @@ Singleton {
         }
         stderr: StdioCollector {
             onStreamFinished: root.error = text.includes("permission denied")
-                ? "NO ACCESS TO DOCKER: LOG OUT AND BACK IN AFTER THE REBUILD (docker group)"
-                : text.trim().toUpperCase()
+                ? "No access to Docker: log out and back in after the rebuild (docker group)"
+                : text.trim()
         }
     }
     function refresh() { proc.running = true }

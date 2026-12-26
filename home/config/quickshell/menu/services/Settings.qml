@@ -7,7 +7,6 @@ import Quickshell.Io
 Singleton {
     id: root
     readonly property string dir: Quickshell.env("HOME") + "/.local/state/quickshell-menu"
-    property alias claudeModel: data.claudeModel     // "" = Claude Code's default
     property alias realIp: data.realIp               // last public IP seen without the VPN
     property alias realIpSeen: data.realIpSeen       // ms since epoch
 
@@ -20,7 +19,6 @@ Singleton {
         onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter() }
         JsonAdapter {
             id: data
-            property string claudeModel: ""
             property string realIp: ""
             property real realIpSeen: 0
         }

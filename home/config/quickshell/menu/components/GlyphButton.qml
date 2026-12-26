@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-// A control in the style of the Spotify "text" theme: a bare glyph, dimmed until hovered or focused.
+// A bare glyph, dimmed until hovered or focused; accent when active (shuffle/loop on).
 Clickable {
     id: btn
     property string glyph
@@ -9,15 +9,15 @@ Clickable {
     implicitWidth: Math.max(36, glyphText.implicitWidth + 14)
     implicitHeight: 36
     radius: 8
-    color: "transparent"
-    border.color: activeFocus ? Style.fg : "transparent"
+    color: hovered || activeFocus ? Style.surface : "transparent"
     Text {
         id: glyphText
         anchors.centerIn: parent
         text: btn.glyph
-        color: Style.fg
-        opacity: btn.hovered || btn.activeFocus || btn.active ? 1 : 0.6
-        font.family: Style.font
+        textFormat: Text.PlainText
+        color: btn.active ? Style.accent : Style.fg
+        opacity: btn.hovered || btn.activeFocus || btn.active ? 1 : 0.7
+        font.family: Style.iconFont
         font.pixelSize: btn.size
     }
 }

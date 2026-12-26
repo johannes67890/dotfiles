@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs
 
 // Calculator and currency for the search, like rofi-calc: the same qalc call (exchange rates refresh at most daily).
 Singleton {
@@ -36,5 +37,5 @@ Singleton {
             }
         }
     }
-    function copy() { Quickshell.execDetached(["wl-copy", "--", result]) }
+    function copy() { Menu.copy(result) }
 }

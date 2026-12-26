@@ -9,7 +9,6 @@ Singleton {
     id: root
     property string name: ""           // "" = not connected
     property bool killSwitch: false
-    property bool known: false         // nmcli answered at least once
     property string publicIp: ""
     property string ipFor: "-"         // VPN state (name) the current publicIp was looked up under
     property real ipChecked: 0
@@ -24,7 +23,7 @@ Singleton {
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
             if (root.name !== before) return // VPN changed while asking; the next poll asks again
-            if (xhr.status !== 200) { root.publicIp = "UNAVAILABLE"; return } // offline, or the kill switch blocks it
+            if (xhr.status !== 200) { root.publicIp = "Unavailable"; return } // offline, or the kill switch blocks it
             const ip = xhr.responseText.trim()
             root.publicIp = ip
             if (!before) { Settings.realIp = ip; Settings.realIpSeen = Date.now() }
@@ -46,7 +45,6 @@ Singleton {
                 }
                 root.name = vpn
                 root.killSwitch = ks
-                root.known = true
                 if (vpn !== root.ipFor) root.publicIp = ""
                 if (vpn !== root.ipFor || Date.now() - root.ipChecked > 10 * 60 * 1000) root.lookupIp()
             }
@@ -54,7 +52,7 @@ Singleton {
     }
     function refresh() { proc.running = true }
     function disconnect() {
-        Quickshell.execDetached(["nmcli", "connection", "down", name])
+        Quickshell.execDetached(["nmcli", "connection", "down", "id", name])
         name = ""
     }
 

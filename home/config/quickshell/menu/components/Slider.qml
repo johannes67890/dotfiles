@@ -5,8 +5,9 @@ import qs
 Item {
     id: slider
     property real value: 0
+    property color color: Style.accent
     signal moved(real value)
-    implicitHeight: 20
+    implicitHeight: 22
     activeFocusOnTab: true
 
     function step(d) { moved(Math.max(0, Math.min(1, value + d))) }
@@ -17,19 +18,24 @@ Item {
         else if (event.key === Qt.Key_L) { step(0.05); event.accepted = true }
     }
 
-    Bar { anchors.verticalCenter: parent.verticalCenter; width: parent.width; value: slider.value }
+    Bar { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; value: slider.value; color: slider.color }
     Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: (parent.width - width) * Math.max(0, Math.min(1, slider.value))
-        width: 14; height: 14; radius: 7; color: Style.fg
+        width: mouse.containsMouse || mouse.pressed || slider.activeFocus ? 18 : 14
+        height: width; radius: width / 2
+        color: Style.fg
         border.width: slider.activeFocus ? 3 : 0
-        border.color: Style.dim
+        border.color: slider.color
+        Behavior on width { NumberAnimation { duration: 90 } }
     }
     MouseArea {
+        id: mouse
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         function set(mx) { slider.forceActiveFocus(); slider.moved(Math.max(0, Math.min(1, mx / width))) }
         onPressed: mouse => set(mouse.x)
-        onPositionChanged: mouse => set(mouse.x)
+        onPositionChanged: mouse => { if (pressed) set(mouse.x) }
     }
 }

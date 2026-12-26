@@ -22,7 +22,7 @@ Singleton {
     property var temps: []                     // [{ chip, label, c }]
     property real fan: 0
     property real gpuMhz: 0
-    property var bat: ({ capacity: 0, status: "", amps: 0, volts: 0, watts: 0 }) // filled by the first sample
+    property var bat: ({ capacity: 0, amps: 0, volts: 0, watts: 0 }) // filled by the first sample
     property var load: [0, 0, 0]
     property string procCount: ""
     property real uptime: 0
@@ -63,7 +63,7 @@ Singleton {
         command: ["sh", "-c", `LC_ALL=C awk 'BEGINFILE { if (ERRNO) nextfile } { print FILENAME "\\t" $0 }' /proc/stat /proc/meminfo /proc/net/dev /proc/diskstats /proc/loadavg /proc/uptime \
             /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp*_input /sys/class/hwmon/hwmon*/temp*_label /sys/class/hwmon/hwmon*/fan*_input \
             /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq \
-            /sys/class/power_supply/BAT*/capacity /sys/class/power_supply/BAT*/current_now /sys/class/power_supply/BAT*/voltage_now /sys/class/power_supply/BAT*/status \
+            /sys/class/power_supply/BAT*/capacity /sys/class/power_supply/BAT*/current_now /sys/class/power_supply/BAT*/voltage_now \
             /sys/class/drm/card*/device/tile0/gt0/freq0/act_freq 2>/dev/null`]
         stdout: StdioCollector { onStreamFinished: root.parse(text) }
     }
@@ -115,7 +115,7 @@ Singleton {
         const prev = last
         const busy = c => { const idle = c[3] + c[4], total = c.reduce((x, y) => x + y, 0); return [total - idle, total] }
         const ratio = (k) => {
-            if (!prev || !prev.cpu[k]) return 0
+            if (!prev || !prev.cpu[k] || !cpuLines[k]) return 0 // a core offlined since, or just back
             const [b1, t1] = busy(cpuLines[k]), [b0, t0] = busy(prev.cpu[k])
             return Math.max(0, Math.min(1, (b1 - b0) / Math.max(1, t1 - t0)))
         }
@@ -141,7 +141,7 @@ Singleton {
 
         // battery (sysfs reports µA / µV)
         const amps = Number(b.current_now ?? 0) / 1e6, volts = Number(b.voltage_now ?? 0) / 1e6
-        bat = { capacity: Number(b.capacity ?? 0), status: b.status ?? "", amps: amps, volts: volts, watts: amps * volts }
+        bat = { capacity: Number(b.capacity ?? 0), amps: amps, volts: volts, watts: amps * volts }
 
         // network + disk rates
         const dt = prev ? (now - prev.time) / 1000 : 0
@@ -191,6 +191,7 @@ Singleton {
             LC_ALL=C awk 'BEGINFILE { if (ERRNO) nextfile } { print FILENAME "\\t" $0 }' /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor \
                 /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq \
                 /sys/class/power_supply/BAT*/charge_full /sys/class/power_supply/BAT*/charge_full_design /sys/class/power_supply/BAT*/cycle_count \
+                /sys/class/power_supply/BAT*/energy_full /sys/class/power_supply/BAT*/energy_full_design \
                 /sys/class/power_supply/BAT*/charge_control_end_threshold /sys/class/power_supply/BAT*/manufacturer \
                 /sys/class/power_supply/BAT*/model_name /sys/class/power_supply/BAT*/technology \
                 /sys/block/nvme*/device/model /sys/block/sd*/device/model /sys/class/drm/card*/device/tile0/gt0/freq0/max_freq 2>/dev/null
@@ -241,17 +242,17 @@ Singleton {
     onDetailTabChanged: if (detailed) detailTimer.restart()
     Process {
         id: procProc
-        command: ["sh", "-c", "LC_ALL=C top -b -n2 -d0.5 -e k -w 512 | awk '/^ *PID/ { n++; next } n == 2 && NF >= 12 { print $1 \"\\t\" $9 \"\\t\" $10 \"\\t\" $6 \"\\t\" $12 }'"]
+        command: ["sh", "-c", "LC_ALL=C top -b -n2 -d0.5 -e k -w 512 | awk '/^ *PID/ { n++; next } n == 2 && NF >= 12 { print $1 \"\\t\" $9 \"\\t\" $6 \"\\t\" $12 }'"]
         stdout: StdioCollector {
             onStreamFinished: root.procs = text.trim().split("\n").filter(l => l).map(l => {
                 const f = l.split("\t")
-                return { pid: f[0], cpu: Number(f[1]), mem: Number(f[2]), rss: Number(f[3]) * 1024, name: f[4] }
+                return { pid: f[0], cpu: Number(f[1]), rss: Number(f[2]) * 1024, name: f[3] }
             })
         }
     }
     Process {
         id: linkProc
-        command: ["sh", "-c", "ip -j addr; echo; nmcli -t -f IN-USE,SSID,RATE,SIGNAL,CHAN dev wifi list --rescan no | grep '^\\*'"]
+        command: ["sh", "-c", "ip -j addr; echo; nmcli -t -f IN-USE,SSID,RATE,SIGNAL dev wifi list --rescan no | grep '^\\*'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const [json, wifi] = text.split("\n\n")
@@ -261,7 +262,7 @@ Singleton {
                 root.links = l.map(x => ({
                     name: x.ifname, state: x.operstate, mac: x.address,
                     ips: (x.addr_info ?? []).map(a => a.local + "/" + a.prefixlen),
-                    wifi: x.ifname.startsWith("wl") && w.length > 3 ? { ssid: w[1], rate: w[2], signal: w[3], channel: w[4] } : null
+                    wifi: x.ifname.startsWith("wl") && w.length > 3 ? { ssid: w[1], rate: w[2], signal: w[3] } : null
                 }))
             }
         }

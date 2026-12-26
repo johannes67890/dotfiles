@@ -9,9 +9,9 @@ TextInput {
     clip: true
     selectByMouse: true
     color: Style.fg
-    selectionColor: Style.line
+    selectionColor: Qt.alpha(Style.accent, 0.4)
     font.family: Style.font
-    font.pixelSize: 12
+    font.pixelSize: Style.body
     Keys.onPressed: event => { if (Menu.navKey(event)) event.accepted = true }
     Label { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: parent.placeholder }
 }

@@ -65,6 +65,7 @@
     outline
     calibre
     postman
+    dbeaver-bin
 
     # --- Security & Privacy ---
     keepassxc

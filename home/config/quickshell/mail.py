@@ -3,7 +3,7 @@
   quickshell-mail                       recent inbox mail (headers only)
   quickshell-mail --body ACCOUNT MSGID  one message: headers, plain-text body, attachment names
   quickshell-mail --sync                run Thunderbird headless until the inboxes stop changing
-  --profile DIR                         use this profile instead of the default (build-time check)
+  --profile DIR ...                     (first argument) use this profile instead of the default (build-time check)
 
 Only the tail of each inbox file is read (new mail is appended). Bodies are returned as plain text,
 HTML converted, so the menu never loads anything (tracking pixels, remote images) from a mail.
@@ -11,7 +11,6 @@ HTML converted, so the menu never loads anything (tracking pixels, remote images
 import configparser
 import email
 import email.policy
-import html
 import json
 import os
 import re
@@ -128,7 +127,7 @@ class TextOnly(HTMLParser):
 def html_to_text(markup):
     parser = TextOnly()
     parser.feed(markup)
-    text = html.unescape("".join(parser.out)).replace("\xa0", " ")
+    text = "".join(parser.out).replace("\xa0", " ")  # convert_charrefs already unescaped
     text = re.sub(r"[ \t]+\n", "\n", re.sub(r"[ \t]{2,}", " ", text))
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -198,10 +197,8 @@ def sync(profile):
 def main():
     args = sys.argv[1:]
     profile = None
-    if "--profile" in args:
-        i = args.index("--profile")
-        profile = args[i + 1]
-        del args[i:i + 2]
+    if args[:1] == ["--profile"] and len(args) > 1:  # only first, so a message id can't be read as a flag
+        profile, args = args[1], args[2:]
     profile = profile or profile_dir()
     if not profile or not os.path.isdir(profile):
         print(json.dumps({"accounts": [], "messages": []}))

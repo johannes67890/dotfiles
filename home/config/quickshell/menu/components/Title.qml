@@ -1,7 +1,7 @@
 import QtQuick
 import qs
 
-Label {
-    color: Style.fg
-    font.pixelSize: 13
+Value {
+    font.pixelSize: Style.title
+    font.weight: Font.Light
 }

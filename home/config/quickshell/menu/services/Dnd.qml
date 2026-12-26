@@ -21,8 +21,6 @@ Singleton {
     function refresh() { read.running = true }
     function set(value) {
         on = value
-        Quickshell.execDetached(value
-            ? ["kwriteconfig6", "--notify", "--file", "plasmanotifyrc", "--group", "DoNotDisturb", "--key", "Until", "2099,1,1,0,0,0"]
-            : ["kwriteconfig6", "--notify", "--file", "plasmanotifyrc", "--group", "DoNotDisturb", "--key", "Until", "--delete"])
+        Quickshell.execDetached(["kwriteconfig6", "--notify", "--file", "plasmanotifyrc", "--group", "DoNotDisturb", "--key", "Until", value ? "2099,1,1,0,0,0" : "--delete"])
     }
 }

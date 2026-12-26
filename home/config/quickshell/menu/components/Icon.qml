@@ -3,8 +3,8 @@ import qs
 
 Text {
     property int code
-    text: Style.icon(code)
+    text: String.fromCodePoint(code)
     color: Style.fg
-    font.family: Style.font
+    font.family: Style.iconFont
     font.pixelSize: 16
 }

@@ -1,22 +1,7 @@
-# Quick settings menu (search, Claude, system stats, media, network, tools, ...) in 43PR's Quickshell style.
+# Quick settings menu (search, system stats, media, network, tools, ...) in 43PR's Quickshell style.
 # Runs as a user service; Alt+F toggles it (hotkey in kde/plasma.nix).
 { pkgs, ... }:
 let
-  # Claude answers -> Qt rich text with highlighted code blocks (called by menu/services/Claude.qml).
-  renderMdUnchecked = pkgs.writers.writePython3Bin "quickshell-md" {
-    libraries = with pkgs.python3Packages; [ markdown pygments ];
-    flakeIgnore = [ "E501" ];
-  } (builtins.readFile ./render-md.py);
-  # The build fails if the renderer ever outputs a tag that would make Qt load a URL again.
-  renderMd = pkgs.runCommand "quickshell-md" { } ''
-    html=$(${renderMdUnchecked}/bin/quickshell-md '<table background="http://x/a"><tr><td>t</td></tr></table> <span style="background-image:url(http://x/b)">s</span> ![i](http://x/c) <img src="http://x/d">')
-    if printf '%s' "$html" | grep -qiE '<(img|[a-z]+[^>]*(background|url\())'; then
-      echo "quickshell-md let a URL-loading tag through: $html" >&2
-      exit 1
-    fi
-    mkdir -p $out/bin
-    ln -s ${renderMdUnchecked}/bin/quickshell-md $out/bin/quickshell-md
-  '';
   # Mail from Thunderbird's local cache, as JSON (menu/services/Mail.qml). The build checks it on a tiny profile:
   # deleted mail skipped, read state and encoded headers right, HTML bodies turned into text with no URLs left.
   mailUnchecked = pkgs.writers.writePython3Bin "quickshell-mail" {
@@ -38,12 +23,17 @@ let
     mkdir -p $out/bin
     ln -s ${mailUnchecked}/bin/quickshell-mail $out/bin/quickshell-mail
   '';
+  # The menu itself; the build runs the package search's self-checks (menu/services/nix.js) first.
+  menu = pkgs.runCommand "quickshell-menu" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+    node -e 'eval(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\.pragma library/, "")); selfCheck()' ${./menu/services/nix.js}
+    cp -r ${./menu} $out
+  '';
 in
 {
-  home.packages = [ renderMd mail pkgs.libqalculate ]; # libqalculate: qalc for the search's calculator
+  home.packages = [ mail pkgs.libqalculate ]; # libqalculate: qalc for the search's calculator
   programs.quickshell = {
     enable = true;
-    configs.menu = ./menu;
+    configs.menu = menu;
     activeConfig = "menu";
     systemd = {
       enable = true;

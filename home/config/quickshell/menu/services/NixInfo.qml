@@ -34,10 +34,12 @@ Singleton {
         id: lock
         path: Quickshell.env("HOME") + "/dotfiles/flake.lock"
         onLoaded: {
-            const j = JSON.parse(text())
-            root.inputs = Object.entries(j.nodes[j.root].inputs)
-                .map(([name, key]) => ({ name: name, modified: (j.nodes[key]?.locked?.lastModified ?? 0) * 1000 }))
-                .sort((a, b) => a.modified - b.modified)
+            try {
+                const j = JSON.parse(text())
+                root.inputs = Object.entries(j.nodes[j.root].inputs)
+                    .map(([name, key]) => ({ name: name, modified: (j.nodes[key]?.locked?.lastModified ?? 0) * 1000 }))
+                    .sort((a, b) => a.modified - b.modified)
+            } catch (e) { root.inputs = [] } // half-written during `nix flake update`
         }
     }
     // Store paths nothing references anymore, i.e. what plain `nix-collect-garbage` frees.

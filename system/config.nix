@@ -103,7 +103,17 @@
   console.font = "Lat2-Terminus16";
   console.keyMap = "dk-latin1";
 
-  fonts.packages = with pkgs; [ nerd-fonts.fira-code ];
+  fonts.packages = with pkgs; [
+    nerd-fonts.fira-code
+    # Manrope (the Quickshell menu's UI font) was dropped from nixpkgs; just its variable TTF from google/fonts.
+    (runCommand "manrope" {
+      src = fetchurl {
+        url = "https://raw.githubusercontent.com/google/fonts/b31870aff700ab7a1d74fa0c6887d95beb9e0037/ofl/manrope/Manrope%5Bwght%5D.ttf";
+        name = "Manrope.ttf";
+        hash = "sha256-OuEcSdsEVaPMM+N9OA8g/bjH+LQdwHYlwXfj2HqdauY=";
+      };
+    } "install -Dm444 $src $out/share/fonts/truetype/Manrope.ttf")
+  ];
 
   virtualisation.docker.enable = true;
 

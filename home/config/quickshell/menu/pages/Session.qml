@@ -1,43 +1,49 @@
 import QtQuick
 import qs
 import qs.components
+import qs.services
 
 Column {
     id: page
-    spacing: 14
-    property string confirm: "" // action waiting for its second click
-    Timer { id: expire; interval: 3000; onTriggered: page.confirm = "" }
+    spacing: 20
 
     readonly property var shutdown: ["busctl", "--user", "call", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown"]
     readonly property var actions: [
-        { id: "lock", label: "LOCK", code: 0xF033E, cmd: ["loginctl", "lock-session"] },
-        { id: "sleep", label: "SLEEP", code: 0xF0904, cmd: ["systemctl", "suspend"] },
-        { id: "logout", label: "LOG OUT", code: 0xF0343, cmd: shutdown.concat("logout"), ask: true },
-        { id: "reboot", label: "REBOOT", code: 0xF0709, cmd: shutdown.concat("logoutAndReboot"), ask: true },
-        { id: "off", label: "SHUT DOWN", code: 0xF0425, cmd: shutdown.concat("logoutAndShutdown"), ask: true }
+        { id: "lock", label: "Lock", code: 0xF033E, cmd: ["loginctl", "lock-session"] },
+        { id: "sleep", label: "Sleep", code: 0xF0904, cmd: ["systemctl", "suspend"] },
+        { id: "logout", label: "Log out", code: 0xF0343, cmd: shutdown.concat("logout"), ask: true },
+        { id: "reboot", label: "Reboot", code: 0xF0709, cmd: shutdown.concat("logoutAndReboot"), ask: true },
+        { id: "off", label: "Shut down", code: 0xF0425, cmd: shutdown.concat("logoutAndShutdown"), ask: true }
     ]
 
-    Title { text: "SESSION" }
-    Grid {
-        columns: 3
-        spacing: 12
+    Item {
+        width: page.width; height: title.height
+        Title { id: title; text: "Session" }
+        Label { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "Up " + Style.ago(SysMon.uptime) }
+    }
+    Row {
+        spacing: 8
         Repeater {
             model: page.actions
             Clickable {
+                id: tile
                 required property var modelData
-                readonly property bool asking: page.confirm === modelData.id
-                width: (page.width - 24) / 3; height: 110; radius: 12
-                active: asking
-                idleBorder: Style.line
-                onClicked: {
-                    if (modelData.ask && page.confirm !== modelData.id) { page.confirm = modelData.id; expire.restart(); return }
-                    Menu.run(modelData.cmd)
-                }
+                readonly property bool asking: Menu.confirming === modelData.id
+                width: (page.width - 32) / 5; height: 120; radius: 12
+                color: asking ? Qt.alpha(Style.bad, 0.18) : hovered || activeFocus ? Style.surface : "transparent"
+                onClicked: if (!modelData.ask || Menu.confirm(modelData.id)) Menu.run(modelData.cmd)
                 Column {
                     anchors.centerIn: parent
+                    width: parent.width - 16
                     spacing: 10
-                    Icon { anchors.horizontalCenter: parent.horizontalCenter; code: parent.parent.modelData.code; font.pixelSize: 26 }
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; color: Style.fg; text: parent.parent.asking ? "CLICK AGAIN" : parent.parent.modelData.label }
+                    Icon { anchors.horizontalCenter: parent.horizontalCenter; code: tile.modelData.code; font.pixelSize: 26; color: tile.asking ? Style.bad : Style.fg }
+                    Value {
+                        width: parent.width
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: tile.asking ? "Click again to " + tile.modelData.label.toLowerCase() : tile.modelData.label
+                        color: tile.asking ? Style.bad : Style.fg
+                    }
                 }
             }
         }

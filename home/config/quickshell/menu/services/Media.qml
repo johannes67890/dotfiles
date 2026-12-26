@@ -6,8 +6,10 @@ import qs
 
 Singleton {
     id: root
-    // The playing player, else the first one (Spotify, browsers, ...).
-    readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
+    property var chosen: null // picked on the Media page
+    // The chosen player while it exists, else the playing one, else the first (Spotify, browsers, ...).
+    readonly property var player: Mpris.players.values.includes(chosen) ? chosen
+        : Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
 
     function time(s) {
         s = Math.max(0, Math.floor(s))

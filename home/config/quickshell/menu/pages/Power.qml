@@ -8,118 +8,129 @@ import qs.services
 
 Column {
     id: page
-    spacing: 14
+    spacing: 18
     readonly property var bat: UPower.displayDevice
+    readonly property bool hasBattery: bat.isLaptopBattery
+    readonly property bool charging: bat.state === UPowerDeviceState.Charging
     property real brightness: 0 // 0..1
     property real maxBrightness: 10000 // replaced by what KDE reports
+    property bool hasBrightness: false
 
     // KDE's own brightness API, so its OSD and settings stay in sync.
     Process {
         running: true
-        command: ["sh", "-c", "busctl --user get-property org.kde.ScreenBrightness /org/kde/ScreenBrightness/display0 org.kde.ScreenBrightness.Display Brightness MaxBrightness"]
+        command: ["busctl", "--user", "get-property", "org.kde.ScreenBrightness", "/org/kde/ScreenBrightness/display0", "org.kde.ScreenBrightness.Display", "Brightness", "MaxBrightness"]
         stdout: StdioCollector {
-            onStreamFinished: { const f = text.trim().split(/\s+/); page.maxBrightness = Number(f[3]); page.brightness = Number(f[1]) / page.maxBrightness }
+            onStreamFinished: {
+                const f = text.trim().split(/\s+/)
+                if (!(Number(f[3]) > 0)) return // no KDE-controlled display (e.g. external monitors only)
+                page.maxBrightness = Number(f[3]); page.brightness = Number(f[1]) / page.maxBrightness; page.hasBrightness = true
+            }
         }
     }
-    Component.onCompleted: BatteryHistory.refresh()
+    Component.onCompleted: if (hasBattery) BatteryHistory.refresh()
     function setBrightness(v) {
         brightness = Math.max(0.01, v)
         Quickshell.execDetached(["busctl", "--user", "call", "org.kde.ScreenBrightness", "/org/kde/ScreenBrightness/display0",
             "org.kde.ScreenBrightness.Display", "SetBrightness", "iu", String(Math.round(brightness * maxBrightness)), "0"])
     }
-    function duration(s) {
-        const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60)
-        return (h ? h + " h " : "") + m + " min"
+
+    Row {
+        width: parent.width
+        Title { width: parent.width - links.width; text: "Power & display"; anchors.verticalCenter: parent.verticalCenter }
+        Row {
+            id: links
+            spacing: 8
+            anchors.verticalCenter: parent.verticalCenter
+            Pill { label: "Display settings"; anchors.verticalCenter: parent.verticalCenter; onClicked: Menu.run(["systemsettings", "kcm_kscreen"]) }
+            SettingsLink { kcm: "kcm_powerdevilprofilesconfig"; tip: "Open energy saving settings" }
+        }
     }
 
-    Title { text: "BATTERY & DISPLAY" }
     Section {
-        Label { text: "BRIGHTNESS" }
+        visible: page.hasBrightness
+        title: "Brightness"
         Row {
             width: parent.width
             spacing: 12
             Slider { width: parent.width - 52; value: page.brightness; onMoved: v => page.setBrightness(v) }
-            Value { width: 40; horizontalAlignment: Text.AlignRight; text: Math.round(page.brightness * 100) + "%"; font.pixelSize: 11 }
+            Value { width: 40; horizontalAlignment: Text.AlignRight; text: Math.round(page.brightness * 100) + "%" }
         }
     }
+
     Section {
-        Label { text: "BATTERY" }
+        visible: page.hasBattery
+        title: "Battery"
         Row {
             spacing: 14
-            Value { text: Math.round(bat.percentage * 100) + "%"; font.pixelSize: 22 }
+            Value { text: Math.round(page.bat.percentage * 100) + "%"; font.pixelSize: Style.title; color: Style.level(1 - page.bat.percentage) }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
                 Label {
-                    text: bat.state === UPowerDeviceState.Charging ? "CHARGING · FULL IN " + page.duration(bat.timeToFull)
-                        : bat.state === UPowerDeviceState.Discharging ? "ON BATTERY · " + page.duration(bat.timeToEmpty) + " LEFT"
-                        : bat.state === UPowerDeviceState.FullyCharged ? "FULLY CHARGED" : "PLUGGED IN"
+                    color: page.charging ? Style.accent : Style.dim
+                    text: page.charging ? "Charging · full in " + Style.duration(page.bat.timeToFull)
+                        : page.bat.state === UPowerDeviceState.Discharging ? "On battery · " + Style.duration(page.bat.timeToEmpty) + " left"
+                        : page.bat.state === UPowerDeviceState.FullyCharged ? "Fully charged" : "Plugged in"
                 }
-                Label { text: Math.abs(bat.changeRate).toFixed(1) + " W" }
+                Label { text: Math.abs(page.bat.changeRate).toFixed(1) + " W" }
             }
         }
-        Bar { width: parent.width; value: bat.percentage }
+        Bar { width: parent.width; value: page.bat.percentage; color: Style.level(1 - page.bat.percentage) }
         Grid {
             id: details
             columns: 4
             width: parent.width
             rowSpacing: 10
             readonly property var i: SysMon.info
+            // Batteries report charge (µAh) or energy (µWh), never NaN either way.
+            readonly property bool byCharge: !!i.bat_charge_full
+            readonly property real full: Number(byCharge ? i.bat_charge_full : i.bat_energy_full)
+            readonly property real design: Number(byCharge ? i.bat_charge_full_design : i.bat_energy_full_design)
             Repeater {
                 model: [
-                    { name: "HEALTH", value: Math.min(100, Math.round(Number(details.i.bat_charge_full) / Number(details.i.bat_charge_full_design) * 100)) + "%" },
-                    { name: "CYCLES", value: details.i.bat_cycle_count ?? "—" },
-                    { name: "CHARGE LIMIT", value: details.i.bat_charge_control_end_threshold ? details.i.bat_charge_control_end_threshold + "%" : "—" },
-                    { name: "CAPACITY", value: (Number(details.i.bat_charge_full) / 1000).toFixed(0) + " / " + (Number(details.i.bat_charge_full_design) / 1000).toFixed(0) + " mAh" },
-                    { name: "VOLTAGE", value: SysMon.bat.volts.toFixed(2) + " V" },
-                    { name: "CURRENT", value: SysMon.bat.amps.toFixed(2) + " A" },
-                    { name: "CELL", value: (details.i.bat_manufacturer ?? "") + " " + (details.i.bat_model_name ?? "") },
-                    { name: "TECHNOLOGY", value: details.i.bat_technology ?? "—" }
+                    { name: "Health", value: details.design ? Math.min(100, Math.round(details.full / details.design * 100)) + "%" : "—" },
+                    { name: "Cycles", value: details.i.bat_cycle_count ?? "—" },
+                    { name: "Charge limit", value: details.i.bat_charge_control_end_threshold ? details.i.bat_charge_control_end_threshold + "%" : "—" },
+                    { name: "Capacity", value: !details.design ? "—" : details.byCharge ? (details.full / 1000).toFixed(0) + " / " + (details.design / 1000).toFixed(0) + " mAh"
+                        : (details.full / 1e6).toFixed(1) + " / " + (details.design / 1e6).toFixed(1) + " Wh" },
+                    { name: "Voltage", value: SysMon.bat.volts.toFixed(2) + " V" },
+                    { name: "Current", value: SysMon.bat.amps.toFixed(2) + " A" },
+                    { name: "Cell", value: (details.i.bat_manufacturer ?? "") + " " + (details.i.bat_model_name ?? "") },
+                    { name: "Technology", value: details.i.bat_technology ?? "—" }
                 ]
-                Column {
-                    required property var modelData
-                    width: parent.width / 4
-                    spacing: 2
-                    Label { text: parent.modelData.name; font.pixelSize: 9 }
-                    Value { width: parent.width; text: parent.modelData.value; font.pixelSize: 13 }
-                }
+                Stat { required property var modelData; width: details.width / 4; name: modelData.name; value: modelData.value }
             }
         }
     }
+
     Row {
+        visible: page.hasBattery
         width: parent.width
-        spacing: 12
-        Section {
-            width: (parent.width - 12) / 2
-            pad: 12
-            Row {
-                width: parent.width
-                Label { width: parent.width - range.width; text: "BATTERY % · 24 H" }
-                Label { id: range; text: BatteryHistory.values.length ? Math.round(Math.min(...BatteryHistory.values)) + "–" + Math.round(Math.max(...BatteryHistory.values)) + "%" : "NO HISTORY YET" }
-            }
-            Graph { width: parent.width; height: 64; count: BatteryHistory.slots; values: BatteryHistory.values; max: 100; format: v => Math.round(v) + "%" }
+        spacing: 10
+        GraphBlock {
+            width: (parent.width - 10) / 2
+            name: "Battery · 24 h"
+            value: BatteryHistory.values.length ? Math.round(Math.min(...BatteryHistory.values)) + "–" + Math.round(Math.max(...BatteryHistory.values)) + "%" : "No history yet"
+            graphHeight: 64; count: BatteryHistory.slots; values: BatteryHistory.values; max: 100; format: v => Math.round(v) + "%"
         }
-        Section {
-            width: (parent.width - 12) / 2
-            pad: 12
-            Row {
-                width: parent.width
-                Label { width: parent.width - watts.width; text: "POWER DRAW" }
-                Label { id: watts; text: SysMon.bat.watts.toFixed(1) + " W" }
-            }
-            Graph { width: parent.width; height: 64; count: SysMon.range; values: SysMon.recent(SysMon.powerHist); format: v => v.toFixed(1) + " W" }
+        GraphBlock {
+            width: (parent.width - 10) / 2
+            name: "Power draw"
+            value: SysMon.bat.watts.toFixed(1) + " W"
+            tip: "Show processes"
+            onClicked: { Menu.tab = "processes"; Menu.page = "system" }
+            graphHeight: 64; values: SysMon.recent(SysMon.powerHist); format: v => v.toFixed(1) + " W"
         }
     }
+
     Section {
-        Label { text: "POWER PROFILE" }
-        Row {
-            spacing: 10
-            Pill { label: "SAVER"; active: PowerProfiles.profile === PowerProfile.PowerSaver; onClicked: PowerProfiles.profile = PowerProfile.PowerSaver }
-            Pill { label: "BALANCED"; active: PowerProfiles.profile === PowerProfile.Balanced; onClicked: PowerProfiles.profile = PowerProfile.Balanced }
-            Pill {
-                visible: PowerProfiles.hasPerformanceProfile
-                label: "PERFORMANCE"; active: PowerProfiles.profile === PowerProfile.Performance
-                onClicked: PowerProfiles.profile = PowerProfile.Performance
-            }
+        title: "Power profile"
+        Tabs {
+            model: [{ id: String(PowerProfile.PowerSaver), label: "Power saver" }, { id: String(PowerProfile.Balanced), label: "Balanced" }]
+                .concat(PowerProfiles.hasPerformanceProfile ? [{ id: String(PowerProfile.Performance), label: "Performance" }] : [])
+            current: String(PowerProfiles.profile)
+            onCurrentChanged: if (PowerProfiles.profile !== Number(current)) PowerProfiles.profile = Number(current)
         }
     }
 }
