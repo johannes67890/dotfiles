@@ -29,6 +29,10 @@
 
   networking.hostName = "fw";
 
+  # nixos-hardware's default (null) also installs intel-vaapi-driver and intel-ocl,
+  # both for pre-Gen12 GPUs; intel-ocl's only source is a flaky archive.org mirror.
+  hardware.intelgpu.vaapiDriver = "intel-media-driver";
+
   # power management
   services.thermald.enable = true;
   # fingerprint reader (Framework 13 uses a standard fprintd-supported sensor,

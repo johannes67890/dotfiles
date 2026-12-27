@@ -1,23 +1,30 @@
 import QtQuick
 import qs
 import qs.services
+import "../services/history.js" as History
 
-// Heading row (name, legend dots in the series' colours, current value) over a graph; clickable when given a tip.
+// Heading row (name, legend dots in the series' colours, current value) over a graph and its low / average / peak.
+// While pointed at, the heading shows the time and value under the cursor. Opens something when given a tip.
 Clickable {
     id: gb
     property string name
     property string value
     property color valueColor: Style.fg
-    property var legend: [] // labels for values / values2
-    property alias values: g.values
-    property alias values2: g.values2
+    property var legend: [] // labels for v / v2
+    property alias points: g.points
+    property alias span: g.span
+    property alias gap: g.gap
     property alias max: g.max
     property alias format: g.format
-    property alias count: g.count
-    property alias lineColor: g.color
+    property alias bands: g.bands
+    property alias guides: g.guides
     property alias graphHeight: g.height
-    enabled: tip !== ""
-    opacity: 1
+    readonly property var stats: History.stats(g.points, g.gap)
+    cursor: tip ? Qt.PointingHandCursor : Qt.ArrowCursor
+    color: tip && (hovered || activeFocus) ? Style.surface : "transparent"
+    Keys.onLeftPressed: g.step(-1)
+    Keys.onRightPressed: g.step(1)
+    onActiveFocusChanged: if (!activeFocus) g.cursorX = -1
     implicitHeight: gcol.implicitHeight + 12
     radius: 8
     Column {
@@ -41,8 +48,19 @@ Clickable {
                     }
                 }
             }
-            Value { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: gb.value; color: gb.valueColor }
+            Value { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: g.readout || gb.value; color: g.readout ? Style.fg : gb.valueColor }
         }
-        Graph { id: g; width: parent.width; height: 80; count: SysMon.range }
+        Graph { id: g; width: parent.width; height: 80; span: SysMon.range; gap: SysMon.gap }
+        Item {
+            width: parent.width; height: 13
+            Label { font.pixelSize: Style.tiny; text: gb.stats ? g.clock(g.end - g.span) : "No readings yet" }
+            Label {
+                anchors.right: parent.right
+                font.pixelSize: Style.tiny
+                font.features: { "tnum": 1 }
+                text: !gb.stats ? "" : gb.legend.length ? "Peak " + g.format(gb.stats.peak) + "  " + g.format(gb.stats.peak2)
+                    : "Low " + g.format(gb.stats.low) + "   Average " + g.format(gb.stats.avg) + "   Peak " + g.format(gb.stats.peak)
+            }
+        }
     }
 }

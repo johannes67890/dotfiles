@@ -54,21 +54,16 @@
     thunderbird
     signal-desktop
     proton-vpn
-    grimblast
     easyeffects
-    krita
 
     # --- Office & Notes ---
     libreoffice
     obsidian
-    affine
-    outline
     calibre
     postman
     dbeaver-bin
 
     # --- Security & Privacy ---
-    keepassxc
     gnupg
     veracrypt
     metadata-cleaner
@@ -112,7 +107,7 @@
     metals  # Scala language server (Mason has no Scala LSP package)
 
     # Erlang
-    erlang
+    beamPackages.erlang
 
     # Node
     nodejs

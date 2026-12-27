@@ -33,6 +33,19 @@
       # system AWS-LC that nixpkgs doesn't provide. 25.11's 0.15 is cached.
       # Drop this once unstable builds again.
       tectonic = stable.tectonic;
+
+      # conan 2.32 on unstable pins python-dateutil<3 but unstable ships 4.0.0,
+      # so pythonRuntimeDepsCheck fails. 25.11's 2.21 isn't cached, so it builds
+      # locally, and test_create_pip_manager pip-installs in the sandbox (no network).
+      # Drop once fixed.
+      conan = stable.conan.overridePythonAttrs (old: {
+        disabledTests = (old.disabledTests or [ ]) ++ [ "test_create_pip_manager" ];
+      });
+
+      # nixpkgs names it proton-vpn but its dist metadata says proton-vpn-gtk-app,
+      # so pythonMetadataCheck fails. Naming only, no runtime effect. Upstream did the
+      # same in nixpkgs b1ab9bf05211; drop this once nixos-unstable includes it.
+      proton-vpn = prev.proton-vpn.overridePythonAttrs { dontCheckPythonMetadata = true; };
     })
   ];
 

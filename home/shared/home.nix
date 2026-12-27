@@ -98,7 +98,6 @@
 
   programs.home-manager.enable = true;
   
-  programs.kitty.enable = true;
 
   # Launcher replacing krunner (hotkeys in config/kde/plasma.nix).
   # rofi-calc uses qalc: math + currency ("100 usd to dkk"), rates refresh daily.
@@ -131,7 +130,6 @@
     withPython3 = false;
   };
 
-  programs.tmux.enable = true;
 
   # Adds ls/ll/la/lt/lla aliases to zsh.
   programs.eza = {

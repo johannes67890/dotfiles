@@ -78,7 +78,7 @@
         if (( $+commands[gateway] )); then
           command gateway "$link" >/dev/null 2>&1 &!
         else
-          print -u2 -- "jetlink: gateway not on PATH (add pkgs.jetbrains.gateway)"
+          print -u2 -- "jetlink: gateway not on PATH (add pkgs.jetbrains-gateway)"
           return 1
         fi
       fi

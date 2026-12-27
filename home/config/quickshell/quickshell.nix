@@ -23,9 +23,11 @@ let
     mkdir -p $out/bin
     ln -s ${mailUnchecked}/bin/quickshell-mail $out/bin/quickshell-mail
   '';
-  # The menu itself; the build runs the package search's self-checks (menu/services/nix.js) first.
+  # The menu itself; the build runs the self-checks of the package search (nix.js) and the graph history (history.js) first.
   menu = pkgs.runCommand "quickshell-menu" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-    node -e 'eval(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\.pragma library/, "")); selfCheck()' ${./menu/services/nix.js}
+    for f in nix history; do
+      node -e 'eval(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\.pragma library/, "")); selfCheck()' ${./menu/services}/$f.js
+    done
     cp -r ${./menu} $out
   '';
 in

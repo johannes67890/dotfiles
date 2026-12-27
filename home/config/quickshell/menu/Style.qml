@@ -40,6 +40,11 @@ Singleton {
 
     // 0..1 load/fill -> colour: accent, then warn above 75 %, bad above 90 %.
     function level(v) { return v > 0.9 ? bad : v > 0.75 ? warn : accent }
+    // 0..1 battery charge -> colour: green from 50 %, yellow from 20 %, red below.
+    function charge(v) { return v >= 0.5 ? ok : v >= 0.2 ? warn : bad }
+    // The same limits for graphs, on a 0..100 scale (% and °C).
+    readonly property var levelBands: [{ from: 0, color: accent }, { from: 75, color: warn }, { from: 90, color: bad }]
+    readonly property var chargeBands: [{ from: 0, color: bad }, { from: 20, color: warn }, { from: 50, color: ok }]
     function bytes(n) {
         const u = ["B", "KB", "MB", "GB", "TB"]
         let i = 0

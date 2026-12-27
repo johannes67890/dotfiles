@@ -3,14 +3,14 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs
+import "history.js" as History
 
 // System stats (awk skips files a host doesn't have: gawk otherwise stops at the first missing one). One awk call every 2 s (also while the menu is closed, so the graphs have history),
 // df when open, and process / network details only while the System page is visible.
 Singleton {
     id: root
-    readonly property int capacity: 450        // 15 min of 2 s samples
-    property int range: 150                    // samples shown by the graphs (1 / 5 / 15 min)
-    function recent(a) { return a.slice(-range) }
+    property int range: 300                    // seconds shown by the graphs (1 / 5 / 15 min, 1 h, 24 h)
+    readonly property int gap: range > 3600 ? 180 : 30 // samples further apart than this: the machine slept
 
     // live values (Home uses cpu, memUsed, memTotal, temp, diskUsed, diskTotal, rxRate, txRate)
     property real cpu: 0
@@ -34,17 +34,35 @@ Singleton {
     property real readTotal: 0
     property real writeTotal: 0
 
-    // history
-    property var cpuHist: []
-    property var memHist: []
-    property var tempHist: []
-    property var powerHist: []
-    property var gpuHist: []
-    property var rxHist: []
-    property var txHist: []
-    property var readHist: []
-    property var writeHist: []
-    property var ifaceHist: ({})               // name -> { rx: [], tx: [] }
+    // history: [{ t, cpu, mem, temp, watts, gpu, rx, tx, read, write, "rx:<iface>", "tx:<iface>" }], t in seconds
+    property var live: []                      // every sample of the last hour
+    property var day: []                       // one-minute averages of the last 24 h, also kept in system.jsonl
+    property var minute: []                    // samples of the current minute
+    // Graph points for one or two series over the chosen range.
+    function points(key, scale = 1, key2 = "") {
+        const all = range > 3600 ? day : live
+        const start = all.length ? all[all.length - 1].t - range : 0
+        return all.filter(r => r.t >= start && key in r)
+            .map(r => key2 ? { t: r.t, v: r[key] * scale, v2: r[key2] * scale } : { t: r.t, v: r[key] * scale })
+    }
+    FileView { id: dayFile; path: Settings.dir + "/system.jsonl"; blockLoading: true; printErrors: false }
+    Component.onCompleted: {
+        const lines = dayFile.text().split("\n").filter(l => l), start = Date.now() / 1000 - 86400
+        // A line cut off by a crash is skipped.
+        day = lines.map(l => { try { return JSON.parse(l) } catch (e) { return { t: 0 } } }).filter(r => r.t > start)
+        // The file only grows while running (~500 KB a day), so trim it here.
+        if (day.length < lines.length) dayFile.setText(day.map(r => JSON.stringify(r) + "\n").join(""))
+    }
+    function record(r) {
+        live = live.filter(o => o.t > r.t - 3600).concat([r])
+        if (minute.length && r.t - minute[0].t >= 60) {
+            const avg = History.average(minute)
+            minute = []
+            day = day.filter(o => o.t > avg.t - 86400).concat([avg])
+            Quickshell.execDetached(["sh", "-c", 'printf "%s\\n" "$1" >> "$2"', "sh", JSON.stringify(avg), Settings.dir + "/system.jsonl"])
+        }
+        minute.push(r)
+    }
 
     // static + detail
     property var info: ({})                    // cpuModel, host, nixos, kernel, governor, epp, cpuMaxMhz, gpuMaxMhz, battery..., diskModel
@@ -55,8 +73,6 @@ Singleton {
     property var links: []                     // ip -j addr, plus wifi info merged in
 
     property var last: null
-
-    function push(a, v) { const b = a.concat([v]); return b.length > capacity ? b.slice(b.length - capacity) : b }
 
     Process {
         id: sampler
@@ -164,18 +180,9 @@ Singleton {
         last = { time: now, cpu: cpuLines, net: net, disk: disk }
         if (!prev) return // first sample only primes the deltas
 
-        cpuHist = push(cpuHist, cpu)
-        memHist = push(memHist, memUsed / memTotal)
-        tempHist = push(tempHist, temp)
-        powerHist = push(powerHist, bat.watts)
-        gpuHist = push(gpuHist, gpuMhz)
-        rxHist = push(rxHist, rxRate)
-        txHist = push(txHist, txRate)
-        readHist = push(readHist, readRate)
-        writeHist = push(writeHist, writeRate)
-        const ih = {}
-        for (const i in rates) ih[i] = { rx: push(ifaceHist[i]?.rx ?? [], rates[i].rx), tx: push(ifaceHist[i]?.tx ?? [], rates[i].tx) }
-        ifaceHist = ih
+        const rec = { t: now / 1000, cpu: cpu, mem: memUsed / memTotal, temp: temp, watts: bat.watts, gpu: gpuMhz, rx: rxRate, tx: txRate, read: readRate, write: writeRate }
+        for (const i in rates) if (!i.startsWith("veth")) { rec["rx:" + i] = rates[i].rx; rec["tx:" + i] = rates[i].tx } // veth: a new name per container start
+        record(rec)
     }
 
     // Every 2 s while open, every 10 s in the background: background history is coarser but costs ~5x less.

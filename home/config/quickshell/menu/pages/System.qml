@@ -9,8 +9,7 @@ Item {
     readonly property var rate: v => Style.bytes(v) + "/s"
     readonly property var pct: v => Math.round(v) + "%"
     readonly property var deg: v => Math.round(v) + "°"
-    function peak(a) { return a.length ? Math.max(...a) : 0 }
-    // Text stays white until a load / temperature gets high; graphs and bars always use Style.level.
+    // Text stays white until a load / temperature gets high; bars use Style.level, graphs the same limits (Style.levelBands).
     function hot(v) { return v > 0.75 ? Style.level(v) : Style.fg }
     function btop() { Menu.run(["ghostty", "-e", "btop"]) }
 
@@ -34,7 +33,7 @@ Item {
         Title { width: parent.width - range.width; text: "System"; anchors.verticalCenter: parent.verticalCenter }
         Tabs {
             id: range
-            model: [{ id: "30", label: "1 min" }, { id: "150", label: "5 min" }, { id: "450", label: "15 min" }]
+            model: [{ id: "60", label: "1 min" }, { id: "300", label: "5 min" }, { id: "900", label: "15 min" }, { id: "3600", label: "1 h" }, { id: "86400", label: "24 h" }]
             current: String(SysMon.range)
             onCurrentChanged: SysMon.range = Number(current)
         }
@@ -80,24 +79,24 @@ Item {
                 width: parent.width
                 GraphBlock {
                     width: (parent.width - 10) / 2; tip: "Show CPU details"; onClicked: tabs.current = "cpu"
-                    name: "CPU"; value: page.pct(SysMon.cpu * 100); valueColor: page.hot(SysMon.cpu); lineColor: Style.level(SysMon.cpu)
-                    values: SysMon.recent(SysMon.cpuHist).map(v => v * 100); max: 100; format: page.pct
+                    name: "CPU"; value: page.pct(SysMon.cpu * 100); valueColor: page.hot(SysMon.cpu)
+                    points: SysMon.points("cpu", 100); max: 100; bands: Style.levelBands; format: page.pct
                 }
                 GraphBlock {
                     readonly property real used: SysMon.memUsed / SysMon.memTotal
                     width: (parent.width - 10) / 2; tip: "Show memory details"; onClicked: tabs.current = "memory"
-                    name: "Memory"; value: Style.bytes(SysMon.memUsed) + " / " + Style.bytes(SysMon.memTotal); valueColor: page.hot(used); lineColor: Style.level(used)
-                    values: SysMon.recent(SysMon.memHist).map(v => v * 100); max: 100; format: page.pct
+                    name: "Memory"; value: Style.bytes(SysMon.memUsed) + " / " + Style.bytes(SysMon.memTotal); valueColor: page.hot(used)
+                    points: SysMon.points("mem", 100); max: 100; bands: Style.levelBands; format: page.pct
                 }
                 GraphBlock {
                     width: (parent.width - 10) / 2; tip: "Show network details"; onClicked: tabs.current = "network"
                     name: "Network"; legend: ["Down", "Up"]; value: page.rate(SysMon.rxRate) + "  " + page.rate(SysMon.txRate)
-                    values: SysMon.recent(SysMon.rxHist); values2: SysMon.recent(SysMon.txHist); format: page.rate
+                    points: SysMon.points("rx", 1, "tx"); format: page.rate
                 }
                 GraphBlock {
                     width: (parent.width - 10) / 2; tip: "Show sensors"; onClicked: tabs.current = "sensors"
-                    name: "CPU temperature"; value: Math.round(SysMon.temp) + "°C"; valueColor: page.hot(SysMon.temp / 100); lineColor: Style.level(SysMon.temp / 100)
-                    values: SysMon.recent(SysMon.tempHist); format: page.deg
+                    name: "CPU temperature"; value: Math.round(SysMon.temp) + "°C"; valueColor: page.hot(SysMon.temp / 100)
+                    points: SysMon.points("temp"); bands: Style.levelBands; format: page.deg
                 }
             }
         }
@@ -122,8 +121,8 @@ Item {
             }
             GraphBlock {
                 width: parent.width
-                name: "Total load · " + SysMon.cores.length + " cores"; value: page.pct(SysMon.cpu * 100); valueColor: page.hot(SysMon.cpu); lineColor: Style.level(SysMon.cpu)
-                values: SysMon.recent(SysMon.cpuHist).map(v => v * 100); max: 100; format: page.pct; graphHeight: 100
+                name: "Total load · " + SysMon.cores.length + " cores"; value: page.pct(SysMon.cpu * 100); valueColor: page.hot(SysMon.cpu)
+                points: SysMon.points("cpu", 100); max: 100; bands: Style.levelBands; format: page.pct; graphHeight: 100
             }
             Grid {
                 x: 6
@@ -177,8 +176,8 @@ Item {
             GraphBlock {
                 readonly property real used: SysMon.memUsed / SysMon.memTotal
                 width: parent.width
-                name: "Memory used"; value: page.pct(used * 100); valueColor: page.hot(used); lineColor: Style.level(used)
-                values: SysMon.recent(SysMon.memHist).map(v => v * 100); max: 100; format: page.pct; graphHeight: 110
+                name: "Memory used"; value: page.pct(used * 100); valueColor: page.hot(used)
+                points: SysMon.points("mem", 100); max: 100; bands: Style.levelBands; format: page.pct; graphHeight: 110
             }
         }
 
@@ -193,14 +192,14 @@ Item {
             function find(chip, label) { return SysMon.temps.find(t => t.chip === chip && (!label || t.label.startsWith(label)))?.c }
             GraphBlock {
                 width: parent.width
-                name: "CPU package"; value: Math.round(SysMon.temp) + "°C"; valueColor: page.hot(SysMon.temp / 100); lineColor: Style.level(SysMon.temp / 100)
-                values: SysMon.recent(SysMon.tempHist); format: page.deg; graphHeight: 60
+                name: "CPU package"; value: Math.round(SysMon.temp) + "°C"; valueColor: page.hot(SysMon.temp / 100)
+                points: SysMon.points("temp"); bands: Style.levelBands; format: page.deg; graphHeight: 60
             }
             GraphBlock {
                 visible: (SysMon.info.gpuMaxMhz ?? 0) > 0
                 width: parent.width
                 name: "GPU"; value: SysMon.gpuMhz + " / " + (SysMon.info.gpuMaxMhz ?? 0) + " MHz"
-                values: SysMon.recent(SysMon.gpuHist); max: SysMon.info.gpuMaxMhz ?? 0; format: v => Math.round(v) + " MHz"; graphHeight: 60
+                points: SysMon.points("gpu"); max: SysMon.info.gpuMaxMhz ?? 0; format: v => Math.round(v) + " MHz"; graphHeight: 60
             }
             // Only the sensors this machine has.
             Grid {
@@ -264,8 +263,8 @@ Item {
             GraphBlock {
                 width: parent.width
                 name: "Throughput"; legend: ["Read", "Write"]
-                value: "Peak " + page.rate(page.peak(SysMon.recent(SysMon.readHist).concat(SysMon.recent(SysMon.writeHist))))
-                values: SysMon.recent(SysMon.readHist); values2: SysMon.recent(SysMon.writeHist); format: page.rate; graphHeight: 100
+                value: page.rate(SysMon.readRate) + "  " + page.rate(SysMon.writeRate)
+                points: SysMon.points("read", 1, "write"); format: page.rate; graphHeight: 100
             }
             Section {
                 title: "Mounts"
@@ -305,7 +304,6 @@ Item {
                     required property var modelData
                     required property int index
                     readonly property var r: SysMon.ifaces[modelData.name] ?? { rx: 0, tx: 0, rxTotal: 0, txTotal: 0 }
-                    readonly property var h: SysMon.ifaceHist[modelData.name] ?? { rx: [], tx: [] }
                     readonly property var addrs: modelData.ips.map(a => a.split("/")[0])
                     width: ListView.view.width - 14
                     divider: index > 0
@@ -325,15 +323,15 @@ Item {
                     }
                     Row {
                         width: parent.width
-                        Stat { width: parent.width / 4; name: "↓ now / peak"; value: page.rate(link.r.rx) + " / " + page.rate(page.peak(SysMon.recent(link.h.rx))) }
-                        Stat { width: parent.width / 4; name: "↑ now / peak"; value: page.rate(link.r.tx) + " / " + page.rate(page.peak(SysMon.recent(link.h.tx))) }
+                        Stat { width: parent.width / 4; name: "↓ now"; value: page.rate(link.r.rx) }
+                        Stat { width: parent.width / 4; name: "↑ now"; value: page.rate(link.r.tx) }
                         Stat { width: parent.width / 4; name: "↓ since boot"; value: Style.bytes(link.r.rxTotal) }
                         Stat { width: parent.width / 4; name: "↑ since boot"; value: Style.bytes(link.r.txTotal) }
                     }
                     GraphBlock {
                         width: parent.width
                         name: "Traffic"; legend: ["Down", "Up"]; value: page.rate(link.r.rx) + "  " + page.rate(link.r.tx)
-                        values: SysMon.recent(link.h.rx); values2: SysMon.recent(link.h.tx); format: page.rate; graphHeight: 70
+                        points: SysMon.points("rx:" + link.modelData.name, 1, "tx:" + link.modelData.name); format: page.rate; graphHeight: 70
                     }
                 }
             }

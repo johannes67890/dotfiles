@@ -10,6 +10,7 @@ Rectangle {
     property bool focusable: true
     property string tip: ""
     property bool tipBeside: false // tip to the right instead of below (sidebar icons)
+    property int cursor: Qt.PointingHandCursor
     readonly property bool hovered: mouse.containsMouse
     signal clicked
 
@@ -25,7 +26,7 @@ Rectangle {
     // As a list delegate: keep the focused row in view while Tab / j k walk the list.
     onActiveFocusChanged: if (activeFocus && ListView.view) ListView.view.positionViewAtIndex(ListView.view.indexAt(x, y), ListView.Contain)
 
-    MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
+    MouseArea { id: mouse; anchors.fill: parent; hoverEnabled: true; cursorShape: root.cursor; onClicked: root.clicked() }
 
     // Created only while pointed at, so long lists don't carry a popup per row.
     Loader {

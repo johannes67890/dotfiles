@@ -12,8 +12,9 @@ import qs.components
 import qs.services // also makes the module visible to the pages, which are loaded by path
 
 ShellRoot {
-    // Create SysMon at startup so the graphs collect history while the menu is closed.
-    readonly property int sysmon: SysMon.capacity
+    // Create these at startup so the graphs collect history while the menu is closed.
+    readonly property int sysmon: SysMon.range
+    readonly property int battery: BatteryHistory.days
     // Load saved settings (the VPN's last real IP) before anything reads them.
     readonly property string settings: Settings.dir
 
